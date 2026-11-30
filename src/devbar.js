@@ -27,6 +27,22 @@
     sandbox: 'sandbox.{org}.arcpublishing.com',
     dev: 'dev.{org}.arcpublishing.com'
   };
+  // Content (Composer, Content API) has only sandbox and prod: dev reads sandbox content, staging reads prod
+  // (Arc docs "Arc XP environments", Content Source column).
+  var CONTENT_HOSTS = {
+    local: 'sandbox.{org}.arcpublishing.com',
+    dev: 'sandbox.{org}.arcpublishing.com',
+    sandbox: 'sandbox.{org}.arcpublishing.com',
+    staging: '{org}.arcpublishing.com',
+    prod: '{org}.arcpublishing.com'
+  };
+  // Placeholders: {contentHost}, {id}. Edit URL checked on sandbox (story ANS id).
+  var COMPOSER_URLS = {
+    base: 'https://{contentHost}/composer/',
+    story: 'https://{contentHost}/composer/story/v2/edit/{id}'
+  };
+  // Content API host is api.<content host>: api.sandbox.{org}... or api.{org}...
+  var CONTENT_API_URL = 'https://api.{contentHost}/content/v4/?_id={id}';
 
   // Toggle: second click removes the popup.
   var existing = document.getElementById(HOST_ID);
@@ -534,6 +550,10 @@
     var adminHost = org && ADMIN_HOSTS[env] ? fill(ADMIN_HOSTS[env], { org: org }) : null;
     var editUrl = pbKind && adminHost ? fill(PB_EDITOR_URLS[pbKind], { adminHost: adminHost, experience: PB_EXPERIENCE, id: pbId }) : null;
     var pageType = get(F, 'metas.page-type.value');
+    var contentHost = org && CONTENT_HOSTS[env] ? CONTENT_HOSTS[env].replace('{org}', org) : null;
+    var composerUrl = contentHost ? fill(COMPOSER_URLS.base, { contentHost: contentHost }) : null;
+    var storyEditUrl = contentHost && gc && gc.type === 'story' && has(gc._id)
+      ? fill(COMPOSER_URLS.story, { contentHost: contentHost, id: gc._id }) : null;
 
     var hero = el('div', { class: 'hero' }, [
       el('span', { class: 'kind kind-' + (pbKind || 'unknown'), text: pbKind || 'unknown' }),
@@ -547,7 +567,11 @@
     var heroLinks = el('div', { class: 'herolinks' }, [
       editUrl ? el('a', { href: editUrl, target: '_blank', rel: 'noopener', text: 'Open in PageBuilder' }) : null,
       editUrl ? el('span', { class: 'muted', text: ' (admin login)' }) : null,
-      has(pageType) ? el('span', { class: 'muted', text: (editUrl ? '  ·  ' : '') + 'page-type: ' + pageType }) : null
+      composerUrl ? el('span', { class: 'muted', text: editUrl ? '  ·  ' : '' }) : null,
+      composerUrl ? el('a', { href: composerUrl, target: '_blank', rel: 'noopener', text: 'Composer' }) : null,
+      storyEditUrl ? el('span', { class: 'muted', text: '  ·  ' }) : null,
+      storyEditUrl ? el('a', { href: storyEditUrl, target: '_blank', rel: 'noopener', text: 'Edit in Composer' }) : null,
+      has(pageType) ? el('span', { class: 'muted', text: (editUrl || composerUrl ? '  ·  ' : '') + 'page-type: ' + pageType }) : null
     ]);
 
     body.appendChild(section('Page', el('div', null, [hero, heroLinks, kvTable([
@@ -747,9 +771,9 @@
         (has(arcSite) ? '&_website=' + encodeURIComponent(arcSite) : '');
       links.appendChild(link('content source (fetch)', fetchUrl));
     }
-    if (gc && has(gc._id) && org) {
+    if (gc && has(gc._id) && contentHost) {
       links.appendChild(link('Content API (token needed)',
-        'https://api.' + org + '.arcpublishing.com/content/v4/?_id=' + encodeURIComponent(gc._id) +
+        fill(CONTENT_API_URL, { contentHost: contentHost, id: gc._id }) +
         (has(arcSite) ? '&website=' + encodeURIComponent(arcSite) : '')));
     }
     body.appendChild(section('Quick links', links));

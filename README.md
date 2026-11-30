@@ -8,7 +8,7 @@ It only reads `window.Fusion`: no network requests, no dependencies, nothing is 
 - **Page:** deployment, arcSite, outputType, environment (dev / sandbox / staging / prod / local by hostname,
   plus `Fusion.environment.ENVIRONMENT`), engine version (`FUSION_RELEASE`), template, layout, lastModified.
 - **Page / template:** big badge with the kind (`page` or `template`, from `Fusion.template`) and its id,
-  "Copy id", a link to the PageBuilder editor and `page-type` from `Fusion.metas`.
+  "Copy id", a link to the PageBuilder editor, Composer (and "Edit in Composer" on a story) and `page-type` from `Fusion.metas`.
 - **Resolver:** Fusion does not expose the resolver name. The popup links to the Resolver Debugger with the
   current path prefilled, and for a template shows template id + global content source + query.
   The rendered template can differ from the resolver's default template (content2pageMapping).
@@ -55,6 +55,13 @@ At the top of `src/devbar.js`:
 - `PB_EXPERIENCE` - micro experience path segment, `_default` for the default MX. Other MXs are not handled yet.
 - `ADMIN_HOSTS` - admin host per environment; `{org}` is taken from `<org>-<site>-<env>.web.arc-cdn.net`.
   Only `dev.{org}.arcpublishing.com` is checked so far.
+- `CONTENT_HOSTS` - content host (Composer, Content API) per environment. Content has only sandbox and prod:
+  local / dev / sandbox use `sandbox.{org}.arcpublishing.com`, staging / prod use `{org}.arcpublishing.com`
+  (Arc docs "Arc XP environments": dev reads sandbox content, staging reads prod).
+- `COMPOSER_URLS` - `https://{contentHost}/composer/` (shown whenever the org is known) and, on a story
+  (`globalContent.type === 'story'` with `_id`), "Edit in Composer": `https://{contentHost}/composer/story/v2/edit/{id}`.
+- `CONTENT_API_URL` - `https://api.{contentHost}/content/v4/?_id={id}`, so `api.sandbox.{org}...` for local / dev / sandbox.
+- No org (custom domain) - no admin, Composer or Content API links.
 
 Opening a template in the editor may show a "Draft out of date" dialog (Keep draft / Use shared).
 Both buttons change the draft; close the tab if you only wanted to look.
