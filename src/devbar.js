@@ -1,12 +1,16 @@
 /*
  * Arc devbar - bookmarklet popup for Arc XP (Fusion) sites.
- * Reads window.Fusion only. No network requests, no dependencies.
+ * Reads page data only (window.Fusion and the React tree), no dependencies.
+ * One network request: the version check image on GitHub Pages.
  * Clicking the bookmarklet again closes the popup (toggle).
  */
 (function () {
   'use strict';
 
   var HOST_ID = '__arc_devbar_host';
+  // Raise on every release: older bookmarks then show an "Update to" link.
+  var VERSION = 1;
+  var DIST_URL = 'https://code-store-platform.github.io/arc-devbar/dist/';
 
   // ---------- config ----------
   // PageBuilder admin URLs, checked in the admin (dev environment, default experience) on 2026-11-18.
@@ -238,19 +242,24 @@
   // them, so we read the component type from the React fiber tree and match by props.id.
   // Fiber internals are not a public React API: if anything is missing we fall back to raw values.
 
+  function fiberRoot() {
+    var app = document.getElementById('fusion-app') || document.body;
+    var start = null;
+    Object.keys(app).forEach(function (k) {
+      if (start) return;
+      if (k.indexOf('__reactContainer$') === 0) start = app[k];
+      else if (k === '_reactRootContainer') start = get(app[k], '_internalRoot.current');
+    });
+    // The fiber kept on the container can be an outdated copy of the tree.
+    return get(start, 'stateNode.current') || start;
+  }
+
   var blockMetaCache = null;
   function blockMeta() {
     if (blockMetaCache) return blockMetaCache;
     blockMetaCache = {};
     try {
-      var app = document.getElementById('fusion-app') || document.body;
-      var start = null;
-      Object.keys(app).forEach(function (k) {
-        if (start) return;
-        if (k.indexOf('__reactContainer$') === 0) start = app[k];
-        else if (k === '_reactRootContainer') start = get(app[k], '_internalRoot.current');
-      });
-      if (start && start.current) start = start.current;
+      var start = fiberRoot();
       var stack = start ? [start] : [];
       var guard = 0;
       while (stack.length && guard++ < 200000) {
@@ -417,6 +426,66 @@
     return safeStringify(a) === safeStringify(b);
   }
 
+  // ---------- move to block ----------
+
+  // Visible top-level DOM nodes of a block, matched by props.id in the React fiber tree.
+  function blockNodes(id) {
+    var out = [];
+    function collect(f) {
+      for (; f; f = f.sibling) {
+        if (typeof f.type === 'string') out.push(f.stateNode);
+        else if (f.tag !== 4) collect(f.child); // 4 = portal, rendered elsewhere
+      }
+    }
+    try {
+      var stack = [fiberRoot()];
+      while (stack.length) {
+        var f = stack.pop();
+        if (!f) continue;
+        if (typeof f.type !== 'string' && f.memoizedProps && f.memoizedProps.id === id) {
+          collect(f.child);
+          break;
+        }
+        stack.push(f.sibling, f.child);
+      }
+    } catch (e) { /* no access to the fiber tree: same as not found */ }
+    return out.filter(function (node) {
+      var r = node.getBoundingClientRect();
+      return r.width && r.height;
+    });
+  }
+
+  var frame = el('div', { class: 'frame' });
+  var frameRequest;
+
+  // Scrolls to the block and keeps a frame on it for 2 seconds.
+  function moveToBlock(id, btn) {
+    var nodes = blockNodes(id);
+    if (!nodes.length) {
+      btn.textContent = 'Not on page';
+      setTimeout(function () { btn.textContent = 'Move to block'; }, 1200);
+      return;
+    }
+    var tall = nodes[0].getBoundingClientRect().height > window.innerHeight;
+    nodes[0].scrollIntoView({ block: tall ? 'start' : 'center', behavior: 'instant' });
+
+    var until = Date.now() + 2000;
+    cancelAnimationFrame(frameRequest);
+    (function draw() {
+      if (Date.now() > until) {
+        frame.style.display = 'none';
+        return;
+      }
+      var rects = nodes.map(function (node) { return node.getBoundingClientRect(); });
+      var left = Math.min.apply(null, rects.map(function (r) { return r.left; }));
+      var top = Math.min.apply(null, rects.map(function (r) { return r.top; }));
+      var right = Math.max.apply(null, rects.map(function (r) { return r.right; }));
+      var bottom = Math.max.apply(null, rects.map(function (r) { return r.bottom; }));
+      frame.style.cssText = 'display:block;left:' + left + 'px;top:' + top + 'px;width:' + (right - left) + 'px;height:' + (bottom - top) + 'px';
+      frameRequest = requestAnimationFrame(draw);
+    })();
+  }
+
   // ---------- UI ----------
 
   var host = el('div', { id: HOST_ID });
@@ -436,6 +505,7 @@
     '.env-sandbox{background:#f9ab00;color:#1d2433}.env-staging{background:#8430ce;color:#fff}.env-local{background:#5f6368;color:#fff}',
     '.x{all:unset;cursor:pointer;font-size:18px;line-height:1;padding:0 4px;color:#fff}',
     '.x:hover{color:#ffb4ab}',
+    '.hd a{color:#fdd663}',
     '.bd{overflow:auto;padding:4px 10px 10px}',
     'section{border-top:1px solid #e3e8f0;padding:8px 0}',
     'section:first-child{border-top:0}',
@@ -471,6 +541,9 @@
     'details.fd>summary{cursor:pointer;list-style:none}details.fd>summary::-webkit-details-marker{display:none}',
     '.feat.fs:before{content:"▸";display:inline-block;width:11px;color:#8a96ab}details.fd[open]>.feat.fs:before{content:"▾"}',
     '.feat .sb{color:#1a5fd0;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:10.5px}',
+    // position: otherwise the clipped end of a long row lies over the button and takes the click.
+    'button.mv{float:right;position:relative;margin-left:6px;padding:0 6px;font-size:10.5px}',
+    '.frame{display:none;position:fixed;z-index:-1;pointer-events:none;border:3px solid #f9ab00}',
     '.flt{display:block;margin:4px 0 6px;color:#5b6b85;cursor:pointer}.flt input{vertical-align:-2px;margin:0 4px 0 0}',
     '.set{margin:4px 0 8px;padding:6px 8px;border:1px solid #e3e8f0;border-radius:6px;background:#f8f9fc}',
     '.seth{display:flex;align-items:center;gap:6px;margin-bottom:2px}.seth .sp{flex:1}',
@@ -699,6 +772,14 @@
           style: 'padding-left:' + (n.depth * 10) + 'px'
         };
         var rowKids = [
+          has(n.id) && (isF || n.collection === 'chains') ? el('button', {
+            class: 'b mv',
+            text: 'Move to block',
+            onclick: function (e) {
+              e.preventDefault(); // keep the settings row as it is
+              moveToBlock(n.id, e.currentTarget);
+            }
+          }) : null,
           el('span', { class: 't', text: String(n.type || '?') }),
           has(n.id) ? el('span', { class: 'i', text: '  #' + n.id }) : null,
           has(n.name) ? el('span', { class: 'i', text: '  "' + n.name + '"' }) : null
@@ -796,6 +877,7 @@
 
   var styleEl = el('style', { text: css });
   root.appendChild(styleEl);
+  root.appendChild(frame);
   root.appendChild(panel);
 
   function onKey(e) {
@@ -810,4 +892,16 @@
   document.addEventListener('keydown', onKey, true);
 
   (document.body || document.documentElement).appendChild(host);
+
+  // The width of version.svg is the latest version number. An image, not fetch: it needs no CORS
+  // and does not send the site's origin.
+  var latest = new Image();
+  latest.referrerPolicy = 'no-referrer';
+  latest.onload = function () {
+    if (latest.naturalWidth <= VERSION) return;
+    closeBtn.before(el('a', {
+      href: DIST_URL + 'install.html', target: '_blank', rel: 'noopener noreferrer', text: 'Update to v' + latest.naturalWidth
+    }));
+  };
+  latest.src = DIST_URL + 'version.svg';
 })();
