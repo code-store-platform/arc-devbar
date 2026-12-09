@@ -78,7 +78,6 @@ At the top of `src/devbar.js`:
 - `COMPOSER_URLS` - `https://{contentHost}/composer/` (shown whenever the org is known) and, on a story
   (`globalContent.type === 'story'` with `_id`), "Edit in Composer": `https://{contentHost}/composer/story/v2/edit/{id}`.
 - `CONTENT_API_URL` - `https://api.{contentHost}/content/v4/?_id={id}`, so `api.sandbox.{org}...` for local / dev / sandbox.
-- No org (custom domain) - no admin, Composer or Content API links.
 
 Opening a template in the editor may show a "Draft out of date" dialog (Keep draft / Use shared).
 Both buttons change the draft; close the tab if you only wanted to look.
