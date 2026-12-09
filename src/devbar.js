@@ -9,7 +9,7 @@
 
   var HOST_ID = '__arc_devbar_host';
   // Raise on every release: older bookmarks then show an "Update to" link.
-  var VERSION = 1;
+  var VERSION = 2;
   var DIST_URL = 'https://code-store-platform.github.io/arc-devbar/dist/';
 
   // ---------- config ----------
@@ -611,7 +611,9 @@
     var gcc = F.globalContentConfig;
     var deployment = has(F.deployment) ? F.deployment : null;
     var arcSite = F.arcSite;
-    var org = detectOrg(loc.hostname);
+    // Custom domain: the org is in Fusion.environment.ENVIRONMENT or in the Arc CDN host of resizerURL.
+    var org = detectOrg(loc.hostname) || get(F, 'environment.ENVIRONMENT') ||
+      detectOrg(String(get(F, 'environment.resizerURL') || '').split('/')[2]);
 
     // --- page ---
     var fenv = F.environment && typeof F.environment === 'object' ? F.environment : {};
